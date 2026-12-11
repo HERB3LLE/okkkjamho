@@ -1,0 +1,389 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>옥잠과 호두의 마을</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111;overflow:hidden;font-family:sans-serif}
+#game{width:100vw;height:100dvh;display:flex;align-items:center;justify-content:center}
+canvas{display:block;width:100%;height:100%;object-fit:contain}
+#caption{position:absolute;bottom:5%;left:5%;width:90%;padding:15px;background:#151515cc;color:white;text-align:center;border-radius:13px;font-size:15px;line-height:1.6;pointer-events:none}
+#title{position:absolute;top:4%;width:100%;text-align:center;color:white;font-size:21px;font-weight:900;text-shadow:2px 2px 5px #333;pointer-events:none}
+#controls{position:absolute;top:12px;right:12px;display:flex;gap:6px}
+button{border:0;border-radius:20px;padding:10px 15px;background:#222;color:white}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="title">옥잠과 호두의 마을</div>
+<div id="caption"></div>
+<div id="controls">
+<button onclick="previous()">이전</button>
+<button onclick="next()">다음</button>
+<button onclick="toggle()">자동재생</button>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+ }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9bd5f5);
+scene.fog=new THREE.Fog(0x9bd5f5,35,100);
+
+const camera=new THREE.PerspectiveCamera(42,window.innerWidth/window.innerHeight,.1,200);
+camera.position.set(13,11,19);
+camera.lookAt(0,3,0);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+document.getElementById('game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x657d48,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.5);
+sun.position.set(-10,20,10);
+sun.castShadow=true;
+scene.add(sun);
+
+function mat(color,roughness=.8){
+ return new THREE.MeshStandardMaterial({color,roughness});
+}
+const green=mat(0x36bd4b);
+const brown=mat(0x98613b);
+const pink=mat(0xe99a9e);
+const black=mat(0x242020);
+const white=mat(0xffffff);
+const purple=mat(0x74358d);
+const yellow=mat(0xf3bb43);
+
+function box(parent,x,y,z,w,h,d,material,r=.12){
+ const geo=new THREE.BoxGeometry(w,h,d,4,4,4);
+ const mesh=new THREE.Mesh(geo,material);
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ parent.add(mesh);
+ return mesh;
+}
+function sphere(parent,x,y,z,r,material,sx=1,sy=1,sz=1){
+ const mesh=new THREE.Mesh(
+  new THREE.SphereGeometry(r,24,20),material
+ );
+ mesh.position.set(x,y,z);
+ mesh.scale.set(sx,sy,sz);
+ mesh.castShadow=true;
+ parent.add(mesh);
+ return mesh;
+}
+
+const ground=box(scene,0,-.5,0,100,1,100,mat(0x72ae59));
+const road=box(scene,0,.02,3,12,.08,65,mat(0x55585b));
+for(let z=-25;z<30;z+=7){
+ box(scene,0,.08,z,0.25,.04,3,mat(0xf6e7a0));
+}
+
+function tree(x,z){
+ const g=new THREE.Group();
+ g.position.set(x,0,z);
+ box(g,0,1.2,0,.6,2.4,.6,mat(0x775032));
+ sphere(g,0,3,0,1.6,mat(0x38894c));
+ sphere(g,-.8,2.7,0,1.1,mat(0x479f53));
+ sphere(g,.8,2.7,.1,1.1,mat(0x38894c));
+ scene.add(g);
+}
+for(let i=0;i<12;i++){
+ tree(-13+(i%2)*2,-24+i*4);
+ tree(13-(i%2)*2,-22+i*4);
+}
+
+function house(x,z,color){
+ const g=new THREE.Group();
+ g.position.set(x,0,z);
+ box(g,0,2,0,6,4,5,mat(color));
+ const roof=new THREE.Mesh(
+  new THREE.ConeGeometry(4.8,2.8,4),
+  mat(0xa64e3d)
+ );
+ roof.position.y=5.2;
+ roof.rotation.y=Math.PI/4;
+ roof.castShadow=true;
+ g.add(roof);
+ box(g,0,1.1,2.56,1.4,2.2,.15,mat(0x65412e));
+ box(g,-1.8,2.5,2.58,1.1,1.1,.15,mat(0x8ed4ed));
+ box(g,1.8,2.5,2.58,1.1,1.1,.15,mat(0x8ed4ed));
+ scene.add(g);
+}
+house(-9,-7,0xf4d6a3);
+house(9,-8,0xe7bd9e);
+house(-10,10,0xd9c4a0);
+house(10,11,0xe4d5b5);
+
+function character(name,isHamster,color,shirt,height){
+ const root=new THREE.Group();
+ const scale=height/173;
+ const body=new THREE.Group();
+ root.add(body);
+
+ // 다리
+ const legs=[];
+ for(const x of [-.36,.36]){
+  const leg=box(body,x,.65,0,.48,1.3,.5,mat(0x394b68),.18);
+  legs.push(leg);
+ }
+
+ // 몸통
+ box(body,0,2.05,0,1.55,1.65,.9,mat(shirt),.25);
+
+ // 팔
+ const arms=[];
+ for(const x of [-1,1]){
+  const arm=box(body,x,2.1,0,.42,1.4,.5,mat(shirt),.18);
+  arms.push(arm);
+ }
+
+ // 머리
+ const head=new THREE.Group();
+ head.position.set(0,3.55,0);
+ body.add(head);
+
+ sphere(head,0,0,0,.83,mat(color),1,1.05,.85);
+
+ // 얼굴
+ const faceZ=.72;
+ for(const x of [-.28,.28]){
+  sphere(head,x,.12,faceZ,.085,black);
+ }
+ sphere(head,0,-.18,faceZ+.04,.09,mat(0x57332b),1,.7,.4);
+
+ if(isHamster){
+  for(const x of [-.59,.59]){
+   const ear=sphere(head,x,.7,0,.34,brown,1,1.2,.65);
+   sphere(head,x,.7,.19,.19,pink,1,1.1,.4);
+  }
+  for(const x of [-.3,.3]){
+   sphere(head,x,-.34,.62,.28,mat(0xd8b58d),1,.8,.55);
+  }
+  sphere(head,0,-.23,.94,.12,pink);
+ }
+
+ // 이름은 옷에 표시
+ const canvas=document.createElement('canvas');
+ canvas.width=512;canvas.height=128;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='white';
+ ctx.font='bold 75px sans-serif';
+ ctx.textAlign='center';
+ ctx.fillText(name,256,90);
+ const texture=new THREE.CanvasTexture(canvas);
+ const label=new THREE.Mesh(
+  new THREE.PlaneGeometry(1.25,.32),
+  new THREE.MeshBasicMaterial({map:texture,transparent:true})
+ );
+ label.position.set(0,2.15,.47);
+ body.add(label);
+
+ root.scale.setScalar(scale);
+ scene.add(root);
+
+ return {root,body,head,arms,legs,isHamster};
+}
+
+const oj=character('옥잠',false,0x36bd4b,0x74358d,173);
+const hd=character('호두',true,0x98613b,0xf3bb43,153);
+
+oj.root.position.set(-2,0,0);
+hd.root.position.set(2,0,0);
+
+function makeCrowd(){
+ const people=[];
+ for(let i=0;i<9;i++){
+  const c=character('주민',false,
+   [0xe9b88d,0xd49d7d,0xf0c6a0][i%3],
+   [0x5785ae,0xd47d82,0x78a96a][i%3],155+i%3*5);
+  c.root.scale.multiplyScalar(.75);
+  c.root.position.set(-10+(i%5)*5,0,8+Math.floor(i/5)*3);
+  people.push(c);
+ }
+ return people;
+}
+const crowd=makeCrowd();
+
+function prop(x,y,z,color){
+ const p=new THREE.Group();
+ p.position.set(x,y,z);
+ box(p,0,0,0,1,1,1,mat(color));
+ scene.add(p);
+ return p;
+}
+
+const table=prop(0,1,-3,0x8c6039);
+table.scale.set(5,.3,2);
+const sign=prop(0,4,-10,0x444b54);
+sign.scale.set(8,3,.4);
+
+function particles(x,y,z,color){
+ const group=new THREE.Group();
+ for(let i=0;i<25;i++){
+  const p=sphere(group,
+   (Math.random()-.5)*5,
+   Math.random()*4,
+   (Math.random()-.5)*5,
+   .08,mat(color));
+  p.userData.v=Math.random()*2+1;
+ }
+ group.position.set(x,y,z);
+ scene.add(group);
+ return group;
+}
+
+const scenes=[
+ {
+  title:'공동 이장',
+  text:'이 마을에서는 옥잠과 호두가 공동 이장이다. 하지만 실질적인 권력은 옥잠에게 있다.',
+  camera:[13,10,19],target:[0,3,0],oj:[-2,0,0],hd:[2,0,0]
+ },
+ {
+  title:'이상한 규칙',
+  text:'옥잠은 주민들에게 온갖 이상한 규칙을 강요한다.',
+  camera:[6,8,10],target:[-2,3,0],oj:[-1,0,0],hd:[3,0,0]
+ },
+ {
+  title:'친절한 호두',
+  text:'주민이 감기에 걸리자 호두는 직접 죽을 끓여준다.',
+  camera:[6,6,10],target:[2,2,5],oj:[-5,0,0],hd:[1,0,3]
+ },
+ {
+  title:'기강 교육',
+  text:'옥잠은 호두에게 54000분 동안 기모찌어라 교육을 실시한다.',
+  camera:[8,7,9],target:[0,3,0],oj:[-1,0,0],hd:[1,0,0]
+ },
+ {
+  title:'다음 날',
+  text:'호두는 다시는 그러지 않겠다고 약속하지만 다음 날 또 주민을 도와준다.',
+  camera:[7,7,10],target:[1,3,2],oj:[-5,0,0],hd:[1,0,2]
+ },
+ {
+  title:'금요일 회의',
+  text:'매주 금요일은 공동 이장 회의 날. 옥잠은 회의가 시작되자마자 껄껄껄 웃는다.',
+  camera:[9,8,12],target:[0,3,-3],oj:[-1,0,-3],hd:[1,0,-3]
+ },
+ {
+  title:'주민들의 건의',
+  text:'호두는 주민들의 건의 사항을 하나씩 읽는다. 옥잠은 전부 기각한다.',
+  camera:[6,6,8],target:[0,3,-3],oj:[-1,0,-3],hd:[1,0,-3]
+ },
+ {
+  title:'중요한 안건',
+  text:'호두가 주민들의 안전을 위해 마을에서 애 발사를 금지하자는 안건을 제안한다.',
+  camera:[6,6,9],target:[1,3,-3],oj:[-1,0,-3],hd:[1,0,-3]
+ },
+ {
+  title:'옥잠의 거절',
+  text:'옥잠은 애 발사가 마을의 오랜 전통이라며 단번에 거절한다.',
+  camera:[7,6,8],target:[-1,3,-3],oj:[-1,0,-3],hd:[2,0,-3]
+ },
+ {
+  title:'호두의 반박',
+  text:'호두는 아이들이 무서워한다며 조심스럽게 반박하지만 옥잠은 무시한다.',
+  camera:[5,5,8],target:[1,3,-3],oj:[-1,0,-3],hd:[1,0,-3]
+ },
+ {
+  title:'서명 운동',
+  text:'회의가 끝난 뒤 호두는 주민들에게 애 발사 금지 서명을 받으러 다닌다.',
+  camera:[10,7,12],target:[0,3,4],oj:[-5,0,0],hd:[0,0,3]
+ },
+ {
+  title:'옥잠의 계획',
+  text:'이를 발견한 옥잠은 매우 못마땅해한다.',
+  camera:[6,6,8],target:[-2,3,0],oj:[-1,0,0],hd:[2,0,0]
+ },
+ {
+  title:'대규모 행사',
+  text:'다음 날 옥잠은 마을 광장에서 대규모 애 발사 행사를 개최한다.',
+  camera:[13,10,18],target:[0,3,0],oj:[-2,0,-2],hd:[2,0,-2]
+ },
+ {
+  title:'진행 요원 호두',
+  text:'행사를 말리려던 호두는 오히려 행사 진행 요원으로 임명된다.',
+  camera:[7,7,11],target:[0,3,0],oj:[-2,0,-2],hd:[1,0,-2]
+ }
+];
+
+let index=0;
+let playing=true;
+let last=performance.now();
+let elapsed=0;
+let camFrom=new THREE.Vector3();
+let camTarget=new THREE.Vector3();
+
+function applyScene(){
+ const s=scenes[index];
+ document.getElementById('title').textContent=s.title;
+ document.getElementById('caption').textContent=s.text;
+ oj.root.position.set(...s.oj);
+ hd.root.position.set(...s.hd);
+ camFrom.set(...s.camera);
+ camTarget.set(...s.target);
+ camera.position.copy(camFrom);
+ camera.lookAt(camTarget);
+}
+function next(){
+ index=(index+1)%scenes.length;
+ elapsed=0;
+ applyScene();
+}
+function previous(){
+ index=(index-1+scenes.length)%scenes.length;
+ elapsed=0;
+ applyScene();
+}
+function toggle(){playing=!playing;}
+
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-last)/1000,.05);
+ last=now;
+ if(playing){
+  elapsed+=dt;
+  if(elapsed>6)next();
+ }
+ const t=now*.003;
+ [oj,hd].forEach((c,i)=>{
+  c.body.position.y=Math.sin(t*2+i)*.08;
+  c.head.rotation.z=Math.sin(t+i)*.045;
+  c.arms[0].rotation.z=Math.sin(t*2+i)*.12;
+  c.arms[1].rotation.z=-Math.sin(t*2+i)*.12;
+  c.legs[0].rotation.x=Math.sin(t*2+i)*.08;
+  c.legs[1].rotation.x=-Math.sin(t*2+i)*.08;
+ });
+ camera.position.x+=(camFrom.x-camera.position.x)*.025;
+ camera.position.y+=(camFrom.y-camera.position.y)*.025;
+ camera.position.z+=(camFrom.z-camera.position.z)*.025;
+ camera.lookAt(camTarget);
+ renderer.render(scene,camera);
+}
+applyScene();
+requestAnimationFrame(animate);
+
+window.addEventListener('resize',()=>{
+ camera.aspect=window.innerWidth/window.innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
